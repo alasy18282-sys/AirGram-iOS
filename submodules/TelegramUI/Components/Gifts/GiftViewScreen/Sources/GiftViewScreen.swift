@@ -2399,7 +2399,8 @@ private final class GiftViewSheetContent: CombinedComponent {
                             transition = .spring(duration: 0.4)
                             self.nextUpgradePrice = nil
                         }
-                        if upgradePreview.nextPrices[upgradePreview.nextPrices.count - 2] == price {
+                        if upgradePreview.nextPrices.count >= 2,
+                           upgradePreview.nextPrices[upgradePreview.nextPrices.count - 2] == price {
                             self.upgradePreviewDisposable.add((context.engine.payments.starGiftUpgradePreview(giftId: gift.id)
                             |> deliverOnMainQueue).start(next: { [weak self] nextUpgradePreview in
                                 guard let self, let nextUpgradePreview else {
