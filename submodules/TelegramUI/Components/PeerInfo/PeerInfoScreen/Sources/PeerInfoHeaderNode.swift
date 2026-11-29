@@ -119,6 +119,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     let backgroundBannerView: UIView
     let profileV2BackgroundView = ProfileV2BackgroundView()
+    private let profileMusicPlaybackDisposable = MetaDisposable()
+    private var profileMusicFileId: MediaId?
+    private var playingMusicFileId: MediaId?
     let profileV2BubblesView = ProfileV2BubblesView()
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
@@ -384,7 +387,22 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.animationRenderer = context.animationRenderer
         
         super.init()
-                
+
+        self.profileMusicPlaybackDisposable.set((context.sharedContext.mediaManager.globalMediaPlayerState
+        |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self else { return }
+            var playingFileId: MediaId?
+            if let (_, stateOrLoading, type) = value, type == .music,
+               case let .state(state) = stateOrLoading,
+               let playbackData = state.item.playbackData,
+               case let .telegramFile(fileReference, _, _) = playbackData.source,
+               state.status.status == .playing {
+                playingFileId = fileReference.media.fileId
+            }
+            self.playingMusicFileId = playingFileId
+            self.profileV2BackgroundView.setMusicPlaying(self.profileMusicFileId != nil && self.profileMusicFileId == playingFileId)
+        }))
+
         requestUpdateLayoutImpl = { [weak self] in
             self?.requestUpdateLayout?(false)
         }
@@ -467,6 +485,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     }
     
     deinit {
+        self.profileMusicPlaybackDisposable.dispose()
         self.emojiStatusPackDisposable.dispose()
     }
     
@@ -697,6 +716,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
+        self.profileMusicFileId = currentSavedMusic?.fileId
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
             currentWalletBalance = balance
@@ -2396,7 +2416,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 isActive = buttonKey == highlightedButton
             }
             
-            buttonNode.update(size: buttonFrame.size, text: buttonText, icon: buttonIcon, isActive: isActive, presentationData: presentationData, backgroundColor: contentButtonBackgroundColor, foregroundColor: contentButtonForegroundColor, fraction: 1.0 - innerButtonsTransitionFraction, transition: buttonTransition)
+            buttonNode.update(size: buttonFrame.size, text: buttonText, icon: buttonIcon, isActive: isActive, profileV2: self.context.sharedContext.immediateExperimentalUISettings.profileV2, presentationData: presentationData, backgroundColor: contentButtonBackgroundColor, foregroundColor: contentButtonForegroundColor, fraction: 1.0 - innerButtonsTransitionFraction, transition: buttonTransition)
             
             if wasAdded {
                 buttonNode.alpha = 0.0
@@ -2487,6 +2507,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 profileV2Colors = [presentationData.theme.list.plainBackgroundColor]
             }
             self.profileV2BackgroundView.update(colors: profileV2Colors, isDark: profileV2Dark)
+            self.profileV2BackgroundView.setMusicPlaying(currentSavedMusic != nil && currentSavedMusic?.fileId == self.playingMusicFileId)
             self.profileV2BackgroundView.alpha = backgroundBannerAlpha
 
             self.profileV2BubblesView.isHidden = false
@@ -3069,6 +3090,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 /// backdrop up in sync; this reproduces the backdrop half of that effect
 /// without depending on audio analysis.
 final class ProfileV2BackgroundView: UIView {
+    private var musicIsPlaying = false
+    private var lastIsDark = false
     private let gradientLayer = CAGradientLayer()
     private let glowLayer = CAGradientLayer()
     private let vignetteLayer = CAGradientLayer()
@@ -3123,8 +3146,42 @@ final class ProfileV2BackgroundView: UIView {
             CATransaction.commit()
         }
         self.vignetteLayer.opacity = isDark ? 1.0 : 0.55
-        self.glowLayer.opacity = isDark ? 0.9 : 0.7
+        self.lastIsDark = isDark
+        self.glowLayer.opacity = isDark ? (self.musicIsPlaying ? 0.9 : 0.3) : (self.musicIsPlaying ? 0.7 : 0.18)
         self.startAnimatingIfNeeded()
+    }
+
+    func setMusicPlaying(_ isPlaying: Bool) {
+        guard self.musicIsPlaying != isPlaying else { return }
+        self.musicIsPlaying = isPlaying
+        if isPlaying {
+            self.startMusicPulse()
+        } else {
+            self.glowLayer.removeAnimation(forKey: "profileV2.pulse")
+            self.glowLayer.removeAnimation(forKey: "profileV2.breathe")
+            self.glowLayer.opacity = self.lastIsDark ? 0.3 : 0.18
+            self.glowLayer.transform = CATransform3DIdentity
+        }
+    }
+
+    private func startMusicPulse() {
+        let beat: CFTimeInterval = 0.56
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 0.22
+        pulse.toValue = 0.8
+        pulse.duration = beat
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        self.glowLayer.add(pulse, forKey: "profileV2.pulse")
+        let breathe = CABasicAnimation(keyPath: "transform.scale")
+        breathe.fromValue = 0.96
+        breathe.toValue = 1.14
+        breathe.duration = beat
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        self.glowLayer.add(breathe, forKey: "profileV2.breathe")
     }
 
     private func startAnimatingIfNeeded() {
@@ -3151,24 +3208,6 @@ final class ProfileV2BackgroundView: UIView {
         sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         self.gradientLayer.add(sweep, forKey: "profileV2.sweep")
 
-        let beat: CFTimeInterval = 0.56
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.22
-        pulse.toValue = 0.8
-        pulse.duration = beat
-        pulse.autoreverses = true
-        pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.glowLayer.add(pulse, forKey: "profileV2.pulse")
-
-        let breathe = CABasicAnimation(keyPath: "transform.scale")
-        breathe.fromValue = 0.96
-        breathe.toValue = 1.14
-        breathe.duration = beat
-        breathe.autoreverses = true
-        breathe.repeatCount = .infinity
-        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.glowLayer.add(breathe, forKey: "profileV2.breathe")
     }
 
     override func layoutSubviews() {
