@@ -400,7 +400,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 playingFileId = fileReference.media.fileId
             }
             self.playingMusicFileId = playingFileId
-            self.profileV2BackgroundView.setMusicPlaying(self.profileMusicFileId != nil && self.profileMusicFileId == playingFileId)
+            self.updateProfileMusicEffects(isPlaying: self.profileMusicFileId != nil && self.profileMusicFileId == playingFileId)
         }))
 
         requestUpdateLayoutImpl = { [weak self] in
@@ -484,6 +484,24 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
     }
     
+    private func updateProfileMusicEffects(isPlaying: Bool) {
+        let enabled = isPlaying && self.context.sharedContext.immediateExperimentalUISettings.profileV2 && !self.isAvatarExpanded
+        self.profileV2BackgroundView.setMusicPlaying(enabled)
+        let avatarLayer = self.avatarListNode.avatarContainerNode.layer
+        if enabled {
+            guard avatarLayer.animation(forKey: "profileV2.musicBeat") == nil else { return }
+            let beat = CAKeyframeAnimation(keyPath: "transform.scale")
+            beat.values = [1.0, 1.025, 1.0] as [NSNumber]
+            beat.keyTimes = [0.0, 0.5, 1.0] as [NSNumber]
+            beat.duration = 0.56
+            beat.repeatCount = .infinity
+            beat.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            avatarLayer.add(beat, forKey: "profileV2.musicBeat")
+        } else {
+            avatarLayer.removeAnimation(forKey: "profileV2.musicBeat")
+        }
+    }
+
     deinit {
         self.profileMusicPlaybackDisposable.dispose()
         self.emojiStatusPackDisposable.dispose()
@@ -2507,7 +2525,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 profileV2Colors = [presentationData.theme.list.plainBackgroundColor]
             }
             self.profileV2BackgroundView.update(colors: profileV2Colors, isDark: profileV2Dark)
-            self.profileV2BackgroundView.setMusicPlaying(currentSavedMusic != nil && currentSavedMusic?.fileId == self.playingMusicFileId)
+            self.updateProfileMusicEffects(isPlaying: currentSavedMusic != nil && currentSavedMusic?.fileId == self.playingMusicFileId)
             self.profileV2BackgroundView.alpha = backgroundBannerAlpha
 
             self.profileV2BubblesView.isHidden = false
