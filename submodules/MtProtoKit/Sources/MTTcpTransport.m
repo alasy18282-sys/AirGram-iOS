@@ -249,7 +249,6 @@ static const NSTimeInterval MTTcpTransportSleepWatchdogTimeout = 60.0;
 
 - (void)startSleepWatchdogTimer
 {
-/*#if false
     MTTcpTransportContext *transportContext = _transportContext;
     [[MTTcpTransport tcpTransportQueue] dispatchOnQueue:^
     {
@@ -275,10 +274,9 @@ static const NSTimeInterval MTTcpTransportSleepWatchdogTimeout = 60.0;
                     strongSelf->_transportContext.sleepWatchdogTimerLastTime = currentTime;
                 }
             } queue:[MTTcpConnection tcpQueue].nativeQueue];
-            [_sleepWatchdogTimer start];
+            [transportContext.sleepWatchdogTimer start];
         }
     }];
-#endif*/
 }
 
 - (void)restartSleepWatchdogTimer
