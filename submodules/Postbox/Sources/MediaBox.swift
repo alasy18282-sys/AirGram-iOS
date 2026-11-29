@@ -856,7 +856,8 @@ public final class MediaBox {
         return Signal { subscriber in
             let disposable = MetaDisposable()
             
-            self.dataQueue.async {
+            // Force a queue hop so chained resource completions cannot recurse on the MediaBox stack.
+            self.dataQueue.queue.async {
                 let paths = self.storePathsForId(resource.id)
                 
                 if let parameters = parameters, let location = parameters.location {
