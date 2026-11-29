@@ -2789,7 +2789,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 }
                 let musicBackground = self.musicBackground ?? {
                     let musicBackground = UIView()
-                    musicBackground.backgroundColor = .white
+                    musicBackground.backgroundColor = profileV2Enabled ? UIColor.white.withAlphaComponent(isOverlay ? 0.16 : 0.08) : .white
+                    if profileV2Enabled {
+                        musicBackground.layer.cornerRadius = 12.0
+                        musicBackground.clipsToBounds = true
+                    }
                     self.buttonsMaskView.addSubview(musicBackground)
                     self.musicBackground = musicBackground
                     if transition.isAnimated {
@@ -2797,7 +2801,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     }
                     return musicBackground
                 }()
-                musicTransition.updateFrame(view: musicBackground, frame: CGRect(origin: CGPoint(x: 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y), size: CGSize(width: backgroundFrame.width, height: 24.0)))
+                let musicIslandFrame = CGRect(
+                    origin: CGPoint(x: profileV2Enabled ? stripLeft : 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y),
+                    size: CGSize(width: profileV2Enabled ? musicBandWidth : backgroundFrame.width, height: 24.0)
+                )
+                musicTransition.updateFrame(view: musicBackground, frame: musicIslandFrame)
 
                 musicTransition.updateAlpha(layer: musicBackground.layer, alpha: 1.0)
             } else if let musicBackground = self.musicBackground {
