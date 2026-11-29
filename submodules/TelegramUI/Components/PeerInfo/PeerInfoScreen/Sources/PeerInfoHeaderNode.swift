@@ -120,8 +120,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let backgroundBannerView: UIView
     let profileV2BackgroundView = ProfileV2BackgroundView()
     private let profileMusicPlaybackDisposable = MetaDisposable()
-    private var profileMusicFileId: MediaId?
-    private var playingMusicFileId: MediaId?
+    private var profileMusicFileId: String?
+    private var playingMusicFileId: String?
     let profileV2BubblesView = ProfileV2BubblesView()
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
@@ -391,13 +391,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.profileMusicPlaybackDisposable.set((context.sharedContext.mediaManager.globalMediaPlayerState
         |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self else { return }
-            var playingFileId: MediaId?
+            var playingFileId: String?
             if let (_, stateOrLoading, type) = value, type == .music,
                case let .state(state) = stateOrLoading,
                let playbackData = state.item.playbackData,
                case let .telegramFile(fileReference, _, _) = playbackData.source,
                state.status.status == .playing {
-                playingFileId = fileReference.media.fileId
+                playingFileId = fileReference.media.fileId.description
             }
             self.playingMusicFileId = playingFileId
             self.updateProfileMusicEffects(isPlaying: self.profileMusicFileId != nil && self.profileMusicFileId == playingFileId)
@@ -734,7 +734,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
-        self.profileMusicFileId = currentSavedMusic?.fileId
+        self.profileMusicFileId = currentSavedMusic?.fileId.description
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
             currentWalletBalance = balance
@@ -2789,7 +2789,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 }
                 let musicBackground = self.musicBackground ?? {
                     let musicBackground = UIView()
-                    musicBackground.backgroundColor = profileV2Enabled ? UIColor.white.withAlphaComponent(isOverlay ? 0.16 : 0.08) : .white
+                    musicBackground.backgroundColor = profileV2Enabled ? UIColor.white.withAlphaComponent(0.12) : .white
                     if profileV2Enabled {
                         musicBackground.layer.cornerRadius = 12.0
                         musicBackground.clipsToBounds = true
@@ -2803,7 +2803,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 }()
                 let musicIslandFrame = CGRect(
                     origin: CGPoint(x: profileV2Enabled ? stripLeft : 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y),
-                    size: CGSize(width: profileV2Enabled ? musicBandWidth : backgroundFrame.width, height: 24.0)
+                    size: CGSize(width: profileV2Enabled ? max(0.0, backgroundFrame.width - stripLeft - stripRight) : backgroundFrame.width, height: 24.0)
                 )
                 musicTransition.updateFrame(view: musicBackground, frame: musicIslandFrame)
 
