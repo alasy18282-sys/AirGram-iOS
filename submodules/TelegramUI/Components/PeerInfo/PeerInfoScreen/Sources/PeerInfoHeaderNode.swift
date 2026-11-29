@@ -2525,7 +2525,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 profileV2Colors = [presentationData.theme.list.plainBackgroundColor]
             }
             self.profileV2BackgroundView.update(colors: profileV2Colors, isDark: profileV2Dark)
-            self.updateProfileMusicEffects(isPlaying: currentSavedMusic != nil && currentSavedMusic?.fileId == self.playingMusicFileId)
+            self.updateProfileMusicEffects(isPlaying: currentSavedMusic != nil && currentSavedMusic?.fileId.description == self.playingMusicFileId)
             self.profileV2BackgroundView.alpha = backgroundBannerAlpha
 
             self.profileV2BubblesView.isHidden = false
