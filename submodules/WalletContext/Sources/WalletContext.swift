@@ -594,7 +594,7 @@ public struct WalletConfiguration: Equatable, Sendable {
         guard let collections = self.cardBackgroundGiftCollections, let giftSlug else {
             return false
         }
-        return collections.contains(WalletConfiguration.giftCollection(slug: giftSlug))
+        return collections.contains("*") || collections.contains(WalletConfiguration.giftCollection(slug: giftSlug))
     }
 
     public static func with(appConfiguration: AppConfiguration) -> WalletConfiguration {
