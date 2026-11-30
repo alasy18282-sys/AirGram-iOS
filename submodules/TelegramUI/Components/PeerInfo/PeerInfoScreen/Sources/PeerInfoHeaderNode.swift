@@ -118,11 +118,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let avatarListNode: PeerInfoAvatarListNode
     
     let backgroundBannerView: UIView
-    let profileV2BackgroundView = ProfileV2BackgroundView()
-    private let profileMusicPlaybackDisposable = MetaDisposable()
-    private var profileMusicFileId: String?
-    private var playingMusicFileId: String?
-    let profileV2BubblesView = ProfileV2BubblesView()
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -387,33 +382,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.animationRenderer = context.animationRenderer
         
         super.init()
-
-        self.profileMusicPlaybackDisposable.set((context.sharedContext.mediaManager.globalMediaPlayerState
-        |> deliverOnMainQueue).start(next: { [weak self] value in
-            guard let self else { return }
-            var playingFileId: String?
-            if let (_, stateOrLoading, type) = value, type == .music,
-               case let .state(state) = stateOrLoading,
-               let playbackData = state.item.playbackData,
-               case let .telegramFile(fileReference, _, _) = playbackData.source,
-               state.status.status == .playing {
-                playingFileId = fileReference.media.fileId.description
-            }
-            self.playingMusicFileId = playingFileId
-            self.updateProfileMusicEffects(isPlaying: self.profileMusicFileId != nil && self.profileMusicFileId == playingFileId)
-        }))
-
+                
         requestUpdateLayoutImpl = { [weak self] in
             self?.requestUpdateLayout?(false)
         }
         
         self.view.addSubview(self.backgroundBannerView)
-        self.profileV2BackgroundView.isUserInteractionEnabled = false
-        self.profileV2BackgroundView.clipsToBounds = true
-        self.profileV2BackgroundView.isHidden = true
-        self.view.insertSubview(self.profileV2BackgroundView, aboveSubview: self.backgroundBannerView)
-        self.profileV2BubblesView.isHidden = true
-        self.view.insertSubview(self.profileV2BubblesView, aboveSubview: self.profileV2BackgroundView)
         self.titleNodeContainer.addSubnode(self.titleNode)
         self.subtitleNodeContainer.addSubnode(self.subtitleNode)
         self.subtitleNodeContainer.addSubnode(self.panelSubtitleNode)
@@ -484,26 +458,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
     }
     
-    private func updateProfileMusicEffects(isPlaying: Bool) {
-        let enabled = isPlaying && self.context.sharedContext.immediateExperimentalUISettings.profileV2 && !self.isAvatarExpanded
-        self.profileV2BackgroundView.setMusicPlaying(enabled)
-        let avatarLayer = self.avatarListNode.avatarContainerNode.layer
-        if enabled {
-            guard avatarLayer.animation(forKey: "profileV2.musicBeat") == nil else { return }
-            let beat = CAKeyframeAnimation(keyPath: "transform.scale")
-            beat.values = [1.0, 1.025, 1.0] as [NSNumber]
-            beat.keyTimes = [0.0, 0.5, 1.0] as [NSNumber]
-            beat.duration = 0.56
-            beat.repeatCount = .infinity
-            beat.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            avatarLayer.add(beat, forKey: "profileV2.musicBeat")
-        } else {
-            avatarLayer.removeAnimation(forKey: "profileV2.musicBeat")
-        }
-    }
-
     deinit {
-        self.profileMusicPlaybackDisposable.dispose()
         self.emojiStatusPackDisposable.dispose()
     }
     
@@ -734,7 +689,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
-        self.profileMusicFileId = currentSavedMusic?.fileId.description
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
             currentWalletBalance = balance
@@ -2434,7 +2388,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 isActive = buttonKey == highlightedButton
             }
             
-            buttonNode.update(size: buttonFrame.size, text: buttonText, icon: buttonIcon, isActive: isActive, profileV2: self.context.sharedContext.immediateExperimentalUISettings.profileV2, presentationData: presentationData, backgroundColor: contentButtonBackgroundColor, foregroundColor: contentButtonForegroundColor, fraction: 1.0 - innerButtonsTransitionFraction, transition: buttonTransition)
+            buttonNode.update(size: buttonFrame.size, text: buttonText, icon: buttonIcon, isActive: isActive, presentationData: presentationData, backgroundColor: contentButtonBackgroundColor, foregroundColor: contentButtonForegroundColor, fraction: 1.0 - innerButtonsTransitionFraction, transition: buttonTransition)
             
             if wasAdded {
                 buttonNode.alpha = 0.0
@@ -2500,49 +2454,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             transition.updateFrameAdditive(view: self.backgroundBannerView, frame: bannerFrame)
         } else {
             transition.updateFrame(view: self.backgroundBannerView, frame: bannerFrame)
-        }
-
-        let profileV2Enabled = self.context.sharedContext.immediateExperimentalUISettings.profileV2
-        self.profileV2BackgroundView.isHidden = !profileV2Enabled
-        self.profileV2BubblesView.isHidden = !profileV2Enabled
-        if profileV2Enabled {
-            if additive {
-                transition.updateFrameAdditive(view: self.profileV2BackgroundView, frame: bannerFrame)
-            } else {
-                transition.updateFrame(view: self.profileV2BackgroundView, frame: bannerFrame)
-            }
-            let profileV2Dark = presentationData.theme.overallDarkAppearance
-            let enginePeer = peer
-            var profileV2Colors: [UIColor] = []
-            if let profileColor = enginePeer?.effectiveProfileColor {
-                let value = self.context.peerNameColors.getProfile(profileColor, dark: profileV2Dark)
-                profileV2Colors = [value.main, value.secondary ?? value.main, value.tertiary ?? value.secondary ?? value.main]
-            } else if case let .preset(nameColor)? = enginePeer?.nameColor {
-                let value = self.context.peerNameColors.get(nameColor, dark: profileV2Dark)
-                profileV2Colors = [value.main, value.secondary ?? value.main, value.tertiary ?? value.secondary ?? value.main]
-            }
-            if profileV2Colors.isEmpty {
-                profileV2Colors = [presentationData.theme.list.plainBackgroundColor]
-            }
-            self.profileV2BackgroundView.update(colors: profileV2Colors, isDark: profileV2Dark)
-            self.updateProfileMusicEffects(isPlaying: currentSavedMusic != nil && currentSavedMusic?.fileId.description == self.playingMusicFileId)
-            self.profileV2BackgroundView.alpha = backgroundBannerAlpha
-
-            self.profileV2BubblesView.isHidden = false
-            if additive {
-                transition.updateFrameAdditive(view: self.profileV2BubblesView, frame: bannerFrame)
-            } else {
-                transition.updateFrame(view: self.profileV2BubblesView, frame: bannerFrame)
-            }
-            self.profileV2BubblesView.alpha = backgroundBannerAlpha
-            self.profileV2BubblesView.update(
-                center: CGPoint(
-                    x: apparentAvatarFrame.midX + bannerInset,
-                    y: apparentAvatarFrame.midY - bannerFrame.minY
-                ),
-                avatarSize: apparentAvatarFrame.size,
-                isDark: profileV2Dark
-            )
         }
                         
         let backgroundCoverSize = self.backgroundCover.update(
@@ -2617,11 +2528,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if let giftsCoverView = self.giftsCover.view as? PeerInfoGiftsCoverComponent.View {
                 if giftsCoverView.superview == nil {
                     self.view.insertSubview(giftsCoverView, aboveSubview: self.backgroundBannerView)
-                }
-                if !self.profileV2BackgroundView.isHidden, giftsCoverView.superview === self.view {
-                    // Profile V2 paints an opaque gradient over the banner; the
-                    // flying gifts must stay above it.
-                    self.view.insertSubview(giftsCoverView, aboveSubview: self.profileV2BackgroundView)
                 }
                 if additive {
                     transition.updateFrameAdditive(view: giftsCoverView, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: giftsCoverSize))
@@ -2789,11 +2695,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 }
                 let musicBackground = self.musicBackground ?? {
                     let musicBackground = UIView()
-                    musicBackground.backgroundColor = profileV2Enabled ? UIColor.white.withAlphaComponent(0.12) : .white
-                    if profileV2Enabled {
-                        musicBackground.layer.cornerRadius = 12.0
-                        musicBackground.clipsToBounds = true
-                    }
+                    musicBackground.backgroundColor = .white
                     self.buttonsMaskView.addSubview(musicBackground)
                     self.musicBackground = musicBackground
                     if transition.isAnimated {
@@ -2801,11 +2703,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     }
                     return musicBackground
                 }()
-                let musicIslandFrame = CGRect(
-                    origin: CGPoint(x: profileV2Enabled ? stripLeft : 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y),
-                    size: CGSize(width: profileV2Enabled ? max(0.0, backgroundFrame.width - stripLeft - stripRight) : backgroundFrame.width, height: 24.0)
-                )
-                musicTransition.updateFrame(view: musicBackground, frame: musicIslandFrame)
+                musicTransition.updateFrame(view: musicBackground, frame: CGRect(origin: CGPoint(x: 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y), size: CGSize(width: backgroundFrame.width, height: 24.0)))
 
                 musicTransition.updateAlpha(layer: musicBackground.layer, alpha: 1.0)
             } else if let musicBackground = self.musicBackground {
@@ -3107,357 +3005,5 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         let maskAnchorPoint = CGPoint(x: 0.5, y: self.isAvatarExpanded ? 0.37 : 0.5)
         transition.updateAnchorPoint(layer: self.avatarListNode.maskNode.layer, anchorPoint: maskAnchorPoint)
-    }
-}
-
-/// Profile V2 header background: a living gradient built from the peer's
-/// profile colours, with a soft glow that pulses like the profile music beat.
-/// The 13.3 build animates gifts "in time" with the music and lights the
-/// backdrop up in sync; this reproduces the backdrop half of that effect
-/// without depending on audio analysis.
-final class ProfileV2BackgroundView: UIView {
-    private var musicIsPlaying = false
-    private var lastIsDark = false
-    private let gradientLayer = CAGradientLayer()
-    private let glowLayer = CAGradientLayer()
-    private let vignetteLayer = CAGradientLayer()
-    private var isAnimating = false
-    private var lastColors: [UIColor] = []
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-
-        self.isUserInteractionEnabled = false
-        self.clipsToBounds = true
-
-        self.gradientLayer.startPoint = CGPoint(x: 0.0, y: 0.0)
-        self.gradientLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
-        self.gradientLayer.locations = [0.0, 0.45, 1.0] as [NSNumber]
-        self.layer.addSublayer(self.gradientLayer)
-
-        self.glowLayer.type = .radial
-        self.glowLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
-        self.glowLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
-        self.glowLayer.colors = [
-            UIColor.white.withAlphaComponent(0.42).cgColor,
-            UIColor.white.withAlphaComponent(0.0).cgColor
-        ]
-        self.glowLayer.locations = [0.0, 1.0] as [NSNumber]
-        self.layer.addSublayer(self.glowLayer)
-
-        self.vignetteLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
-        self.vignetteLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
-        self.vignetteLayer.colors = [
-            UIColor.black.withAlphaComponent(0.0).cgColor,
-            UIColor.black.withAlphaComponent(0.32).cgColor
-        ]
-        self.vignetteLayer.locations = [0.55, 1.0] as [NSNumber]
-        self.layer.addSublayer(self.vignetteLayer)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(colors: [UIColor], isDark: Bool) {
-        let resolved = colors.isEmpty ? [UIColor.gray] : colors
-        let changed = resolved.count != self.lastColors.count
-            || zip(resolved, self.lastColors).contains(where: { !$0.0.isEqual($0.1) })
-        if changed {
-            self.lastColors = resolved
-            CATransaction.begin()
-            CATransaction.setAnimationDuration(0.25)
-            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
-            self.gradientLayer.colors = resolved.map { $0.cgColor }
-            CATransaction.commit()
-        }
-        self.vignetteLayer.opacity = isDark ? 1.0 : 0.55
-        self.lastIsDark = isDark
-        self.glowLayer.opacity = isDark ? (self.musicIsPlaying ? 0.9 : 0.3) : (self.musicIsPlaying ? 0.7 : 0.18)
-        self.startAnimatingIfNeeded()
-    }
-
-    func setMusicPlaying(_ isPlaying: Bool) {
-        guard self.musicIsPlaying != isPlaying else { return }
-        self.musicIsPlaying = isPlaying
-        if isPlaying {
-            self.startMusicPulse()
-        } else {
-            self.glowLayer.removeAnimation(forKey: "profileV2.pulse")
-            self.glowLayer.removeAnimation(forKey: "profileV2.breathe")
-            self.glowLayer.opacity = self.lastIsDark ? 0.3 : 0.18
-            self.glowLayer.transform = CATransform3DIdentity
-        }
-    }
-
-    private func startMusicPulse() {
-        let beat: CFTimeInterval = 0.56
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.22
-        pulse.toValue = 0.8
-        pulse.duration = beat
-        pulse.autoreverses = true
-        pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.glowLayer.add(pulse, forKey: "profileV2.pulse")
-        let breathe = CABasicAnimation(keyPath: "transform.scale")
-        breathe.fromValue = 0.96
-        breathe.toValue = 1.14
-        breathe.duration = beat
-        breathe.autoreverses = true
-        breathe.repeatCount = .infinity
-        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.glowLayer.add(breathe, forKey: "profileV2.breathe")
-    }
-
-    private func startAnimatingIfNeeded() {
-        guard !self.isAnimating else {
-            return
-        }
-        self.isAnimating = true
-
-        let drift = CABasicAnimation(keyPath: "locations")
-        drift.fromValue = [0.0, 0.45, 1.0] as [NSNumber]
-        drift.toValue = [0.18, 0.62, 0.92] as [NSNumber]
-        drift.duration = 7.0
-        drift.autoreverses = true
-        drift.repeatCount = .infinity
-        drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.gradientLayer.add(drift, forKey: "profileV2.drift")
-
-        let sweep = CABasicAnimation(keyPath: "startPoint")
-        sweep.fromValue = CGPoint(x: 0.0, y: 0.0)
-        sweep.toValue = CGPoint(x: 1.0, y: 0.35)
-        sweep.duration = 9.0
-        sweep.autoreverses = true
-        sweep.repeatCount = .infinity
-        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.gradientLayer.add(sweep, forKey: "profileV2.sweep")
-
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-
-        let bounds = self.bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        self.gradientLayer.frame = bounds
-        self.vignetteLayer.frame = bounds
-        let glowSide = max(bounds.width, 1.0) * 1.15
-        self.glowLayer.frame = CGRect(
-            x: bounds.midX - glowSide / 2.0,
-            y: bounds.maxY - glowSide * 0.78,
-            width: glowSide,
-            height: glowSide
-        )
-        CATransaction.commit()
-    }
-}
-
-/// Profile V2 "bubbles": translucent soap-bubble circles that slowly orbit the
-/// avatar, the way the 13.3 profile scatters small floating gifts around the
-/// photo. Drawn with Core Animation so there is nothing to ship in the bundle.
-final class ProfileV2BubblesView: UIView {
-    // 13.3 renders the floating drops as liquid glass (profileGiftDrop
-    // body/front/light/lens Metal passes).  The same look, built in Core
-    // Animation: a tinted glass body, a bright top rim, a soft bottom rim, an
-    // inner refraction lens and a specular hotspot.
-    private struct Bubble {
-        let container: CALayer
-        let glass: CAGradientLayer
-        let body: CAShapeLayer
-        let rimTop: CAShapeLayer
-        let rimBottom: CAShapeLayer
-        let lens: CAShapeLayer
-        let hotspot: CALayer
-        let size: CGFloat
-        let phase: Double
-    }
-
-    private var bubbles: [Bubble] = []
-    private var lastCenter: CGPoint = .zero
-    private var lastAvatarSize: CGSize = .zero
-    private var lastIsDark: Bool?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        self.isUserInteractionEnabled = false
-        self.backgroundColor = .clear
-        self.clipsToBounds = true
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(center: CGPoint, avatarSize: CGSize, isDark: Bool) {
-        let centerChanged = abs(center.x - self.lastCenter.x) > 1.0 || abs(center.y - self.lastCenter.y) > 1.0
-        let sizeChanged = abs(avatarSize.width - self.lastAvatarSize.width) > 1.0
-        let themeChanged = self.lastIsDark != isDark
-        if !centerChanged && !sizeChanged && !themeChanged && !self.bubbles.isEmpty {
-            return
-        }
-        self.lastCenter = center
-        self.lastAvatarSize = avatarSize
-        self.lastIsDark = isDark
-
-        if self.bubbles.isEmpty {
-            self.createBubbles(isDark: isDark)
-        }
-        for (index, bubble) in self.bubbles.enumerated() {
-            self.layout(bubble: bubble, index: index, center: center, avatarSize: avatarSize)
-        }
-    }
-
-    private func createBubbles(isDark: Bool) {
-        let count = 9
-        for index in 0 ..< count {
-            let size = CGFloat(16 + ((index * 7) % 30))
-            let container = CALayer()
-            container.masksToBounds = false
-
-            let body = CAShapeLayer()
-            body.fillColor = UIColor.white.withAlphaComponent(isDark ? 0.10 : 0.16).cgColor
-            body.shadowColor = UIColor.black.cgColor
-            body.shadowOpacity = isDark ? 0.30 : 0.16
-            body.shadowRadius = 5.0
-            body.shadowOffset = CGSize(width: 0.0, height: 3.0)
-            container.addSublayer(body)
-
-            let glass = CAGradientLayer()
-            glass.type = .radial
-            glass.startPoint = CGPoint(x: 0.32, y: 0.24)
-            glass.endPoint = CGPoint(x: 0.78, y: 0.86)
-            glass.colors = [
-                UIColor.white.withAlphaComponent(isDark ? 0.26 : 0.42).cgColor,
-                UIColor.white.withAlphaComponent(isDark ? 0.10 : 0.14).cgColor,
-                UIColor.white.withAlphaComponent(0.02).cgColor
-            ]
-            glass.locations = [0.0, 0.55, 1.0]
-            container.addSublayer(glass)
-
-            let lens = CAShapeLayer()
-            lens.fillColor = UIColor.clear.cgColor
-            lens.strokeColor = UIColor.white.withAlphaComponent(isDark ? 0.16 : 0.22).cgColor
-            lens.lineWidth = 0.8
-            container.addSublayer(lens)
-
-            let rimTop = CAShapeLayer()
-            rimTop.fillColor = UIColor.clear.cgColor
-            rimTop.strokeColor = UIColor.white.withAlphaComponent(isDark ? 0.55 : 0.80).cgColor
-            rimTop.lineWidth = 1.4
-            rimTop.lineCap = .round
-            container.addSublayer(rimTop)
-
-            let rimBottom = CAShapeLayer()
-            rimBottom.fillColor = UIColor.clear.cgColor
-            rimBottom.strokeColor = UIColor.white.withAlphaComponent(isDark ? 0.10 : 0.16).cgColor
-            rimBottom.lineWidth = 1.0
-            rimBottom.lineCap = .round
-            container.addSublayer(rimBottom)
-
-            let hotspot = CALayer()
-            hotspot.backgroundColor = UIColor.white.cgColor
-            hotspot.shadowColor = UIColor.white.cgColor
-            hotspot.shadowOpacity = isDark ? 0.55 : 0.75
-            hotspot.shadowRadius = size * 0.16
-            hotspot.shadowOffset = .zero
-            container.addSublayer(hotspot)
-
-            self.layer.addSublayer(container)
-            self.bubbles.append(Bubble(
-                container: container,
-                glass: glass,
-                body: body,
-                rimTop: rimTop,
-                rimBottom: rimBottom,
-                lens: lens,
-                hotspot: hotspot,
-                size: size,
-                phase: Double(index) * (Double.pi * 2.0 / Double(count))
-            ))
-        }
-    }
-
-    private func layout(bubble: Bubble, index: Int, center: CGPoint,
-                        avatarSize: CGSize) {
-        let baseRadius = max(avatarSize.width, 64.0) * 0.5
-        let orbitRadius = baseRadius + 26.0 + CGFloat(index % 3) * 18.0
-        let size = bubble.size
-        let full = CGRect(x: 0.0, y: 0.0, width: size, height: size)
-        let c = CGPoint(x: size / 2.0, y: size / 2.0)
-        // The orbit path starts at the rightmost point of the ellipse; keeping
-        // the model position there makes the loop seamless, `timeOffset`
-        // spreads the bubbles over the circle.
-        let startPoint = CGPoint(x: center.x + orbitRadius, y: center.y)
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        bubble.container.bounds = full
-        bubble.container.position = startPoint
-
-        bubble.body.path = UIBezierPath(ovalIn: full).cgPath
-
-        bubble.glass.frame = full
-        if bubble.glass.mask == nil {
-            let mask = CAShapeLayer()
-            bubble.glass.mask = mask
-        }
-        (bubble.glass.mask as? CAShapeLayer)?.path = UIBezierPath(ovalIn: full).cgPath
-
-        let inset = size * 0.14
-        bubble.lens.path = UIBezierPath(ovalIn: CGRect(
-            x: inset, y: inset, width: size - inset * 2.0, height: size - inset * 2.0)).cgPath
-
-        bubble.rimTop.path = UIBezierPath(
-            arcCenter: c, radius: size / 2.0 - 0.8,
-            startAngle: CGFloat.pi * 1.05, endAngle: CGFloat.pi * 1.85,
-            clockwise: true).cgPath
-        bubble.rimBottom.path = UIBezierPath(
-            arcCenter: c, radius: size / 2.0 - 0.8,
-            startAngle: CGFloat.pi * 0.10, endAngle: CGFloat.pi * 0.85,
-            clockwise: true).cgPath
-
-        bubble.hotspot.bounds = CGRect(x: 0.0, y: 0.0,
-                                       width: size * 0.22, height: size * 0.16)
-        bubble.hotspot.position = CGPoint(x: size * 0.30, y: size * 0.26)
-        CATransaction.commit()
-
-        for key in ["profileV2.orbit", "profileV2.scale", "profileV2.fade"] {
-            bubble.container.removeAnimation(forKey: key)
-        }
-
-        let pathRect = CGRect(
-            x: center.x - orbitRadius,
-            y: center.y - orbitRadius * 0.55,
-            width: orbitRadius * 2.0,
-            height: orbitRadius * 1.1
-        )
-        let orbit = CAKeyframeAnimation(keyPath: "position")
-        orbit.path = UIBezierPath(ovalIn: pathRect).cgPath
-        orbit.duration = 7.5 + Double(index % 4) * 1.6
-        orbit.repeatCount = .infinity
-        orbit.calculationMode = .paced
-        orbit.timeOffset = bubble.phase * orbit.duration / (Double.pi * 2.0)
-        orbit.isRemovedOnCompletion = false
-        orbit.fillMode = .forwards
-        bubble.container.add(orbit, forKey: "profileV2.orbit")
-
-        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-        scale.values = [0.94, 1.06, 0.94]
-        scale.duration = 0.56 * 2.0
-        scale.repeatCount = .infinity
-        scale.isRemovedOnCompletion = false
-        scale.fillMode = .forwards
-        bubble.container.add(scale, forKey: "profileV2.scale")
-
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0.55, 0.95, 0.55]
-        fade.duration = 0.56 * 2.0
-        fade.repeatCount = .infinity
-        fade.isRemovedOnCompletion = false
-        fade.fillMode = .forwards
-        bubble.container.add(fade, forKey: "profileV2.fade")
     }
 }
