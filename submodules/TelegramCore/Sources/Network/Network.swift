@@ -562,7 +562,9 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
             // left those downloads pointing at missing/stale addresses.
             // Safe with useTempAuthKeys=false (no bindTempAuthKey loops).
             let customServerIp = "177.202.67.63"
-            let customServerPort: UInt16 = 20443
+            // Use the public demultiplexing gateway: mobile providers often block
+            // nonstandard high ports, while the gateway forwards MTProto to 20443.
+            let customServerPort: UInt16 = 443
             let customAddress = MTDatacenterAddress(
                 ip: customServerIp,
                 port: customServerPort,
