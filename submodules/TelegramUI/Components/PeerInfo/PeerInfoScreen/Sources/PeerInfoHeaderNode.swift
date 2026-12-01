@@ -681,7 +681,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
-        let profileV2Enabled = !self.isSettings
+        let profileV2Enabled = !self.isSettings && self.context.sharedContext.immediateExperimentalUISettings.profileV2 && self.context.getAppConfigValue("ios_killswitch_disable_profile_v2") == nil
         let actionButtonKeys: [PeerInfoHeaderButtonKey] = (self.isSettings || self.isMyProfile) ? [] : peerInfoHeaderActionButtons(peer: peer, isSecretChat: isSecretChat, isContact: isContact)
         let buttonKeys: [PeerInfoHeaderButtonKey] = (self.isSettings || self.isMyProfile) ? [] : peerInfoHeaderButtons(peer: peer, cachedData: cachedData, isOpenedFromChat: self.isOpenedFromChat, isExpanded: true, videoCallsEnabled: width > 320.0 && self.videoCallsEnabled, isSecretChat: isSecretChat, isContact: isContact, threadInfo: threadData?.info)
         

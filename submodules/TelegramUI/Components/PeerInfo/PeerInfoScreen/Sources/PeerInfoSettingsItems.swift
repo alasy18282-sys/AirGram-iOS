@@ -4,6 +4,7 @@ import Display
 import AccountContext
 import TelegramPresentationData
 import TelegramCore
+import TelegramUIPreferences
 import PhoneNumberFormat
 import ItemListUI
 import SwiftSignalKit
@@ -278,6 +279,16 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     let languageName = presentationData.strings.primaryComponent.localizedName
     items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 4, label: .text(languageName.isEmpty ? presentationData.strings.Localization_LanguageName : languageName), text: presentationData.strings.Settings_AppLanguage, icon: PresentationResourcesSettings.language, action: {
         interaction.openSettings(.language)
+    }))
+
+    items[.advanced]!.append(PeerInfoScreenSwitchItem(id: 7, text: "Profile V2", value: context.sharedContext.immediateExperimentalUISettings.profileV2, toggled: { value in
+        let _ = context.sharedContext.accountManager.transaction({ transaction in
+            transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
+                var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
+                settings.profileV2 = value
+                return EnginePreferencesEntry(settings)
+            })
+        }).start()
     }))
     
     let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
