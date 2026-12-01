@@ -118,6 +118,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let avatarListNode: PeerInfoAvatarListNode
     
     let backgroundBannerView: UIView
+    private let profileV2BackdropView = ProfileV2BackdropView()
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -346,6 +347,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.backgroundBannerView.clipsToBounds = true
         self.backgroundBannerView.isUserInteractionEnabled = false
         self.backgroundBannerView.layer.allowsGroupOpacity = true
+        self.backgroundBannerView.addSubview(self.profileV2BackdropView)
+        self.profileV2BackdropView.isHidden = true
         
         self.buttonsContainerNode = SparseNode()
         self.buttonsContainerNode.clipsToBounds = true
@@ -657,6 +660,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
+        let profileV2Enabled = !self.isSettings && self.context.sharedContext.immediateExperimentalUISettings.profileV2 && self.context.getAppConfigValue("ios_killswitch_disable_profile_v2") == nil
         let actionButtonKeys: [PeerInfoHeaderButtonKey] = (self.isSettings || self.isMyProfile) ? [] : peerInfoHeaderActionButtons(peer: peer, isSecretChat: isSecretChat, isContact: isContact)
         let buttonKeys: [PeerInfoHeaderButtonKey] = (self.isSettings || self.isMyProfile) ? [] : peerInfoHeaderButtons(peer: peer, cachedData: cachedData, isOpenedFromChat: self.isOpenedFromChat, isExpanded: true, videoCallsEnabled: width > 320.0 && self.videoCallsEnabled, isSecretChat: isSecretChat, isContact: isContact, threadInfo: threadData?.info)
         
@@ -2388,7 +2392,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 isActive = buttonKey == highlightedButton
             }
             
-            buttonNode.update(size: buttonFrame.size, text: buttonText, icon: buttonIcon, isActive: isActive, presentationData: presentationData, backgroundColor: contentButtonBackgroundColor, foregroundColor: contentButtonForegroundColor, fraction: 1.0 - innerButtonsTransitionFraction, transition: buttonTransition)
+            buttonNode.update(size: buttonFrame.size, text: buttonText, icon: buttonIcon, isActive: isActive, profileV2: profileV2Enabled, presentationData: presentationData, backgroundColor: contentButtonBackgroundColor, foregroundColor: contentButtonForegroundColor, fraction: 1.0 - innerButtonsTransitionFraction, transition: buttonTransition)
             
             if wasAdded {
                 buttonNode.alpha = 0.0
@@ -2496,6 +2500,33 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
+        self.profileV2BackdropView.isHidden = !profileV2Enabled
+        if profileV2Enabled {
+            let peerForColors = peer.map { EnginePeer($0) }
+            let isDark = presentationData.theme.overallDarkAppearance
+            let mainColor: UIColor
+            let accentColor: UIColor
+            if let profileColor = peerForColors?.effectiveProfileColor {
+                let colors = self.context.peerNameColors.getProfile(profileColor, dark: isDark)
+                mainColor = colors.main
+                accentColor = colors.secondary ?? colors.main
+            } else if case let .preset(nameColor)? = peerForColors?.nameColor {
+                let colors = self.context.peerNameColors.get(nameColor, dark: isDark)
+                mainColor = colors.main
+                accentColor = colors.secondary ?? colors.main
+            } else {
+                mainColor = presentationData.theme.list.itemAccentColor
+                accentColor = presentationData.theme.list.itemCheckColors.fillColor
+            }
+            self.profileV2BackdropView.update(main: mainColor, accent: accentColor, isDark: isDark)
+            if let coverView = self.backgroundCover.view {
+                self.profileV2BackdropView.frame = coverView.frame
+            } else {
+                self.profileV2BackdropView.frame = CGRect(x: -bannerInset, y: bannerFrame.height - backgroundDefaultHeight, width: width + bannerInset * 2.0, height: backgroundDefaultHeight)
+            }
+            self.backgroundBannerView.bringSubviewToFront(self.profileV2BackdropView)
+        }
+
         if let profileGiftsContext, let peer {
             let giftsCoverSize = self.giftsCover.update(
                 transition: ComponentTransition(transition),

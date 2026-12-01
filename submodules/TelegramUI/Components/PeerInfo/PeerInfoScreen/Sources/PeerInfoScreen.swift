@@ -5710,7 +5710,8 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             self.edgeEffectView.update(content: self.presentationData.theme.list.blocksBackgroundColor, rect: edgeEffectFrame, edge: .bottom, edgeSize: edgeEffectFrame.height, transition: ComponentTransition(transition))
         }
         
-        let sectionSpacing: CGFloat = 24.0
+        let profileV2Enabled = !self.isSettings && self.context.sharedContext.immediateExperimentalUISettings.profileV2 && self.context.getAppConfigValue("ios_killswitch_disable_profile_v2") == nil
+        let sectionSpacing: CGFloat = profileV2Enabled ? 14.0 : 24.0
         
         var contentHeight: CGFloat = 0.0
         
@@ -5734,6 +5735,10 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             var insets = UIEdgeInsets()
             insets.left += sideInsets.sectionLeft
             insets.right += sideInsets.sectionRight
+            if profileV2Enabled {
+                insets.left = max(insets.left, 16.0)
+                insets.right = max(insets.right, 16.0)
+            }
             
             let items = self.isSettings ? settingsItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, isExpanded: self.headerNode.isAvatarExpanded) : infoItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, reactionSourceMessageId: self.reactionSourceMessageId, canDeleteReaction: self.canDeleteReaction, callMessages: self.callMessages, chatLocation: self.chatLocation, isOpenedFromChat: self.isOpenedFromChat, isMyProfile: self.isMyProfile)
             
@@ -5770,7 +5775,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                         contentHeight -= 16.0
                     }
                 }
-                let sectionHeight = sectionNode.update(context: self.context, width: sectionWidth, safeInsets: UIEdgeInsets(), hasCorners: !insets.left.isZero, presentationData: self.presentationData, items: sectionItems, transition: transition)
+                let sectionHeight = sectionNode.update(context: self.context, width: sectionWidth, safeInsets: UIEdgeInsets(), hasCorners: profileV2Enabled || !insets.left.isZero, profileV2: profileV2Enabled, presentationData: self.presentationData, items: sectionItems, transition: transition)
                 let sectionFrame = CGRect(origin: CGPoint(x: insets.left, y: contentHeight), size: CGSize(width: sectionWidth, height: sectionHeight))
                 if additive {
                     transition.updateFrameAdditive(node: sectionNode, frame: sectionFrame)
