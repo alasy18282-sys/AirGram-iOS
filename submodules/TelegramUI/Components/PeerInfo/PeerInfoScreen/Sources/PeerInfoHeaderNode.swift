@@ -120,7 +120,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let backgroundBannerView: UIView
     private let profileV2BackdropView = ProfileV2BackdropView()
     private let profileMusicPlaybackDisposable = MetaDisposable()
-    private var profileMusicFileId: MediaId?
+    private var profileMusicFileId: Int64?
     private var profileMusicIsPlaying = false
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
@@ -397,7 +397,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if let (_, stateOrLoading, type) = value, type == .music, case let .state(state) = stateOrLoading,
                let playbackData = state.item.playbackData,
                case let .telegramFile(fileReference, _, _) = playbackData.source {
-                isPlaying = self.profileMusicFileId == fileReference.media.fileId && state.status.status == .playing
+                isPlaying = self.profileMusicFileId == fileReference.media.fileId.id && state.status.status == .playing
             }
             if self.profileMusicIsPlaying != isPlaying {
                 self.profileMusicIsPlaying = isPlaying
@@ -714,7 +714,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
-        self.profileMusicFileId = currentSavedMusic?.fileId
+        self.profileMusicFileId = currentSavedMusic?.fileId.id
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
             currentWalletBalance = balance
@@ -2524,15 +2524,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         self.profileV2BackdropView.isHidden = !profileV2Enabled
         if profileV2Enabled {
-            let peerForColors = peer.map { EnginePeer($0) }
             let isDark = presentationData.theme.overallDarkAppearance
             let mainColor: UIColor
             let accentColor: UIColor
-            if let profileColor = peerForColors?.effectiveProfileColor {
+            if let profileColor = peer?.effectiveProfileColor {
                 let colors = self.context.peerNameColors.getProfile(profileColor, dark: isDark)
                 mainColor = colors.main
                 accentColor = colors.secondary ?? colors.main
-            } else if case let .preset(nameColor)? = peerForColors?.nameColor {
+            } else if case let .preset(nameColor)? = peer?.nameColor {
                 let colors = self.context.peerNameColors.get(nameColor, dark: isDark)
                 mainColor = colors.main
                 accentColor = colors.secondary ?? colors.main
