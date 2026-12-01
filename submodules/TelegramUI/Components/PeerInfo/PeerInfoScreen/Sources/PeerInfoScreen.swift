@@ -5710,7 +5710,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             self.edgeEffectView.update(content: self.presentationData.theme.list.blocksBackgroundColor, rect: edgeEffectFrame, edge: .bottom, edgeSize: edgeEffectFrame.height, transition: ComponentTransition(transition))
         }
         
-        let profileV2Enabled = !self.isSettings && self.context.sharedContext.immediateExperimentalUISettings.profileV2 && self.context.getAppConfigValue("ios_killswitch_disable_profile_v2") == nil
+        let profileV2Enabled = !self.isSettings
         let sectionSpacing: CGFloat = profileV2Enabled ? 14.0 : 24.0
         
         var contentHeight: CGFloat = 0.0
