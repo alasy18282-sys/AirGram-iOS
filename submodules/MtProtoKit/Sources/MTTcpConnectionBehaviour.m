@@ -41,10 +41,9 @@
 
 - (void)connectionOpened
 {
-    // A successful TCP open starts a new retry cycle. In particular, avoid
-    // carrying a long outage's backoff into a connection that has recovered.
-    _backoffCount = 0;
-    [self invalidateTimer];
+    //_backoffCount = 0;
+    
+    //[self invalidateTimer];
 }
 
 - (void)connectionValidDataReceived
