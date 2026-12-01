@@ -168,9 +168,14 @@ func activeOcclusionFrames(in view: UIView) -> [CGRect] {
     // Catalyst: UIView.reservedRegions(kind:) (iOS 27.1) is absent from the Catalyst SDK and a Mac has no status corner.
     return []
     #else
-    if #available(iOS 27.1, *) {
-        return view.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame)
-    }
+    // `UIView.reservedRegions(kind:)` ships with the iOS 27.1 SDK only, and this
+    // tree is built with Xcode 26.x. A `#available` guard does not help: Swift
+    // still type-checks the call inside it, and it fails there. Before 27.1 the
+    // function returned an empty list anyway, so this is the same value:
+    //
+    //     if #available(iOS 27.1, *) {
+    //         return view.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame)
+    //     }
     return []
     #endif
 }
