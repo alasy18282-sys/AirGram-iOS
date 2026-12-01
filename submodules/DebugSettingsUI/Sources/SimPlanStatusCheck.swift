@@ -68,6 +68,11 @@ private func cellularLinesDescription() -> String {
     }.joined(separator: ", ")
 }
 
+private func syncSystemVersionString() -> String {
+    let v = ProcessInfo.processInfo.operatingSystemVersion
+    return v.patchVersion > 0 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)"
+}
+
 private func errorDescription(_ error: Error) -> String {
     let error = error as NSError
     return "\(error.domain) \(error.code): \(error.localizedDescription)"
@@ -85,7 +90,7 @@ private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCh
     let details = [
         "Number: \(maskedPhoneNumber(phoneNumber))",
         "Lines: \(cellularLinesDescription())",
-        "Device: \(deviceModelIdentifier()), iOS \(UIDevice.current.systemVersion)",
+        "Device: \(deviceModelIdentifier()), iOS \(syncSystemVersionString())",
         "Time: \(ISO8601DateFormatter().string(from: Date()))"
     ]
     return SimPlanStatusCheckReport(
@@ -276,7 +281,7 @@ func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (View
     guard #available(iOS 27.0, *) else {
         present(AlertScreen(context: context, content: [
             AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
-            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("Needs iOS 27 or later. This iPhone runs iOS \(UIDevice.current.systemVersion)."))))
+            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("Needs iOS 27 or later. This iPhone runs iOS \(syncSystemVersionString())."))))
         ], actions: [.init(title: "OK", type: .default)]))
         return
     }
