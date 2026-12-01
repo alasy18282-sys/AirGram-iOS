@@ -21,6 +21,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
     public let peerId: EnginePeer.Id
     public let giftsContext: ProfileGiftsContext
     public let hasBackground: Bool
+    public let profileV2: Bool
     public let avatarCenter: CGPoint
     public let avatarSize: CGSize
     public let defaultHeight: CGFloat
@@ -41,6 +42,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
         peerId: EnginePeer.Id,
         giftsContext: ProfileGiftsContext,
         hasBackground: Bool,
+        profileV2: Bool = false,
         avatarCenter: CGPoint,
         avatarSize: CGSize,
         defaultHeight: CGFloat,
@@ -58,6 +60,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
         self.peerId = peerId
         self.giftsContext = giftsContext
         self.hasBackground = hasBackground
+        self.profileV2 = profileV2
         self.avatarCenter = avatarCenter
         self.avatarSize = avatarSize
         self.defaultHeight = defaultHeight
@@ -80,6 +83,9 @@ public final class PeerInfoGiftsCoverComponent: Component {
             return false
         }
         if lhs.hasBackground != rhs.hasBackground {
+            return false
+        }
+        if lhs.profileV2 != rhs.profileV2 {
             return false
         }
         if lhs.avatarCenter != rhs.avatarCenter {
@@ -290,7 +296,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
             let previousCurrentSize = self.currentSize
             self.currentSize = availableSize
                     
-            let iconSize = CGSize(width: 32.0, height: 32.0)
+            let iconSide: CGFloat = component.profileV2 ? 48.0 : 32.0
+            let iconSize = CGSize(width: iconSide, height: iconSide)
             
             let giftIds = self.gifts.map { gift in
                 if case let .unique(gift) = gift.gift {
@@ -300,7 +307,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 }
             }
             
-            if !giftIds.isEmpty && (self.iconPositions.isEmpty || previousCurrentSize?.width != availableSize.width || (previousComponent != nil && (previousComponent?.sideInsets.stripLeft != component.sideInsets.stripLeft || previousComponent?.sideInsets.stripRight != component.sideInsets.stripRight)) || (previousComponent != nil && previousComponent?.hasBackground != component.hasBackground) || self.appliedGiftIds != giftIds) {
+            if !giftIds.isEmpty && (self.iconPositions.isEmpty || previousCurrentSize?.width != availableSize.width || (previousComponent != nil && (previousComponent?.sideInsets.stripLeft != component.sideInsets.stripLeft || previousComponent?.sideInsets.stripRight != component.sideInsets.stripRight)) || (previousComponent != nil && (previousComponent?.hasBackground != component.hasBackground || previousComponent?.profileV2 != component.profileV2)) || self.appliedGiftIds != giftIds) {
                 var avatarCenter = component.avatarCenter
                 if avatarCenter.y < 0.0 {
                     avatarCenter.y = component.statusBarHeight + 75.0
@@ -320,12 +327,12 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     containerSize: CGSize(width: availableSize.width, height: component.defaultHeight),
                     centerFrame: component.avatarSize.centered(around: avatarCenter),
                     exclusionZones: excludeRects,
-                    minimumDistance: 42.0,
+                    minimumDistance: component.profileV2 ? 64.0 : 42.0,
                     edgePadding: 5.0,
                     seed: self.seed
                 )
                 
-                self.iconPositions = positionGenerator.generatePositions(count: 12, itemSize: iconSize)
+                self.iconPositions = positionGenerator.generatePositions(count: component.profileV2 ? 8 : 12, itemSize: iconSize)
             }
             self.appliedGiftIds = giftIds
             
@@ -364,13 +371,13 @@ public final class PeerInfoGiftsCoverComponent: Component {
                                                                           
             var validIds = Set<AnyHashable>()
             var index = 0
-            for gift in self.gifts.prefix(12) {
+            for gift in self.gifts.prefix(component.profileV2 ? 8 : 12) {
                 guard index < self.iconPositions.count else {
                     break
                 }
                 let id: AnyHashable
                 if case let .unique(uniqueGift) = gift.gift {
-                    id = uniqueGift.slug
+                    id = "\(component.profileV2 ? "v2" : "v1"): \(uniqueGift.slug)"
                 } else {
                     id = index
                 }
@@ -398,7 +405,8 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 }
                 iconLayer.glowing = component.hasBackground
                 
-                let itemDistanceFraction = max(0.0, min(0.5, (iconPosition.distance - component.avatarSize.width / 2.0) / 144.0))
+                let orbitScaleDistance: CGFloat = component.profileV2 ? 176.0 : 144.0
+                let itemDistanceFraction = max(0.0, min(0.5, (iconPosition.distance - component.avatarSize.width / 2.0) / orbitScaleDistance))
                 let itemScaleFraction = patternScaleValueAt(fraction: min(1.0, component.avatarTransitionFraction * 1.33), t: itemDistanceFraction, reverse: false)
                
                 func interpolatePosition(from: PositionGenerator.Position, to: PositionGenerator.Position, t: CGFloat) -> PositionGenerator.Position {

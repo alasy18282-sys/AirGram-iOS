@@ -2535,6 +2535,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     peerId: peer.id,
                     giftsContext: profileGiftsContext,
                     hasBackground: hasBackground,
+                    profileV2: profileV2Enabled,
                     avatarCenter: apparentAvatarFrame.center,
                     avatarSize: apparentAvatarFrame.size,
                     defaultHeight: backgroundDefaultHeight,
