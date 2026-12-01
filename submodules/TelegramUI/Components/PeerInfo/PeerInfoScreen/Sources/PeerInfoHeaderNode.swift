@@ -119,6 +119,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     let backgroundBannerView: UIView
     private let profileV2BackdropView = ProfileV2BackdropView()
+    private let profileMusicPlaybackDisposable = MetaDisposable()
+    private var profileMusicFileId: MediaId?
+    private var profileMusicIsPlaying = false
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -385,6 +388,23 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.animationRenderer = context.animationRenderer
         
         super.init()
+        self.profileMusicPlaybackDisposable.set((context.sharedContext.mediaManager.globalMediaPlayerState
+        |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self else {
+                return
+            }
+            var isPlaying = false
+            if let (_, stateOrLoading, type) = value, type == .music, case let .state(state) = stateOrLoading,
+               let playbackData = state.item.playbackData,
+               case let .telegramFile(fileReference, _, _) = playbackData.source {
+                isPlaying = self.profileMusicFileId == fileReference.media.fileId && state.status.status == .playing
+            }
+            if self.profileMusicIsPlaying != isPlaying {
+                self.profileMusicIsPlaying = isPlaying
+                self.requestUpdateLayout?(false)
+            }
+        }))
+
                 
         requestUpdateLayoutImpl = { [weak self] in
             self?.requestUpdateLayout?(false)
@@ -462,6 +482,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     }
     
     deinit {
+        self.profileMusicPlaybackDisposable.dispose()
         self.emojiStatusPackDisposable.dispose()
     }
     
@@ -693,13 +714,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
+        self.profileMusicFileId = currentSavedMusic?.fileId
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
             currentWalletBalance = balance
         } else {
             currentWalletBalance = nil
         }
-        let musicHeight: CGFloat = hasBackground || self.isAvatarExpanded ? 24.0 : 16.0
+        let musicHeight: CGFloat = profileV2Enabled ? 34.0 : (hasBackground || self.isAvatarExpanded ? 24.0 : 16.0)
         let bottomInset: CGFloat = currentSavedMusic != nil ? musicHeight : 0.0
         let balanceInset: CGFloat = currentWalletBalance != nil ? 32.0 : 0.0
         
@@ -2518,7 +2540,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 mainColor = presentationData.theme.list.itemAccentColor
                 accentColor = presentationData.theme.list.itemCheckColors.fillColor
             }
-            self.profileV2BackdropView.update(main: mainColor, accent: accentColor, isDark: isDark)
+            self.profileV2BackdropView.update(main: mainColor, accent: accentColor, isDark: isDark, musicPlaying: self.profileMusicIsPlaying && currentSavedMusic != nil)
             if let coverView = self.backgroundCover.view {
                 self.profileV2BackdropView.frame = coverView.frame
             } else {
@@ -2536,6 +2558,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     giftsContext: profileGiftsContext,
                     hasBackground: hasBackground,
                     profileV2: profileV2Enabled,
+                    musicPlaying: profileV2Enabled && self.profileMusicIsPlaying && currentSavedMusic != nil,
                     avatarCenter: apparentAvatarFrame.center,
                     avatarSize: apparentAvatarFrame.size,
                     defaultHeight: backgroundDefaultHeight,
@@ -2721,13 +2744,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
         if currentSavedMusic != nil {
             var musicTransition = transition
-            if hasBackground || self.isAvatarExpanded {
+            if profileV2Enabled || hasBackground || self.isAvatarExpanded {
                 if self.musicBackground == nil {
                     musicTransition = .immediate
                 }
                 let musicBackground = self.musicBackground ?? {
                     let musicBackground = UIView()
-                    musicBackground.backgroundColor = .white
+                    musicBackground.backgroundColor = profileV2Enabled ? UIColor.white.withAlphaComponent(0.22) : .white
+                    musicBackground.layer.cornerRadius = profileV2Enabled ? 17.0 : 0.0
+                    musicBackground.layer.cornerCurve = .continuous
                     self.buttonsMaskView.addSubview(musicBackground)
                     self.musicBackground = musicBackground
                     if transition.isAnimated {
@@ -2735,9 +2760,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     }
                     return musicBackground
                 }()
-                musicTransition.updateFrame(view: musicBackground, frame: CGRect(origin: CGPoint(x: 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y), size: CGSize(width: backgroundFrame.width, height: 24.0)))
+                let islandWidth = profileV2Enabled ? max(0.0, backgroundFrame.width - stripLeft - stripRight) : backgroundFrame.width
+                let islandHeight: CGFloat = profileV2Enabled ? 34.0 : 24.0
+                let islandX = profileV2Enabled ? stripLeft : 0.0
+                let islandY = backgroundHeight - islandHeight - buttonRightOrigin.y
+                musicBackground.backgroundColor = profileV2Enabled ? UIColor.white.withAlphaComponent(presentationData.theme.overallDarkAppearance ? 0.14 : 0.22) : .white
+                musicBackground.layer.cornerRadius = profileV2Enabled ? islandHeight / 2.0 : 0.0
+                musicTransition.updateFrame(view: musicBackground, frame: CGRect(x: islandX, y: islandY, width: islandWidth, height: islandHeight))
 
-                musicTransition.updateAlpha(layer: musicBackground.layer, alpha: 1.0)
+                musicTransition.updateAlpha(layer: musicBackground.layer, alpha: profileV2Enabled ? backgroundBannerAlpha : 1.0)
             } else if let musicBackground = self.musicBackground {
                 self.musicBackground = nil
                 if transition.isAnimated {

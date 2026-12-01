@@ -6,6 +6,7 @@ final class ProfileV2BackdropView: UIView {
     private let upperGlow = CAGradientLayer()
     private let lowerShade = CAGradientLayer()
     private let accentGlow = CAGradientLayer()
+    private var isMusicPlaying = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -27,12 +28,28 @@ final class ProfileV2BackdropView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(main: UIColor, accent: UIColor, isDark: Bool) {
+    func update(main: UIColor, accent: UIColor, isDark: Bool, musicPlaying: Bool) {
         self.upperGlow.colors = [main.withAlphaComponent(isDark ? 0.34 : 0.24).cgColor, UIColor.clear.cgColor]
         self.upperGlow.locations = [0.0, 1.0]
         self.accentGlow.colors = [accent.withAlphaComponent(isDark ? 0.32 : 0.2).cgColor, UIColor.clear.cgColor]
         self.lowerShade.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(isDark ? 0.3 : 0.12).cgColor]
         self.lowerShade.locations = [0.35, 1.0]
+        if self.isMusicPlaying != musicPlaying {
+            self.isMusicPlaying = musicPlaying
+            if musicPlaying {
+                let pulse = CABasicAnimation(keyPath: "transform.scale")
+                pulse.fromValue = 0.96
+                pulse.toValue = 1.12
+                pulse.duration = 0.62
+                pulse.autoreverses = true
+                pulse.repeatCount = .infinity
+                pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                self.accentGlow.add(pulse, forKey: "profileV2.musicPulse")
+            } else {
+                self.accentGlow.removeAnimation(forKey: "profileV2.musicPulse")
+                self.accentGlow.transform = CATransform3DIdentity
+            }
+        }
         self.setNeedsLayout()
     }
 

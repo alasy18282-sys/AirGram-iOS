@@ -22,6 +22,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
     public let giftsContext: ProfileGiftsContext
     public let hasBackground: Bool
     public let profileV2: Bool
+    public let musicPlaying: Bool
     public let avatarCenter: CGPoint
     public let avatarSize: CGSize
     public let defaultHeight: CGFloat
@@ -43,6 +44,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
         giftsContext: ProfileGiftsContext,
         hasBackground: Bool,
         profileV2: Bool = false,
+        musicPlaying: Bool = false,
         avatarCenter: CGPoint,
         avatarSize: CGSize,
         defaultHeight: CGFloat,
@@ -61,6 +63,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
         self.giftsContext = giftsContext
         self.hasBackground = hasBackground
         self.profileV2 = profileV2
+        self.musicPlaying = musicPlaying
         self.avatarCenter = avatarCenter
         self.avatarSize = avatarSize
         self.defaultHeight = defaultHeight
@@ -86,6 +89,9 @@ public final class PeerInfoGiftsCoverComponent: Component {
             return false
         }
         if lhs.profileV2 != rhs.profileV2 {
+            return false
+        }
+        if lhs.musicPlaying != rhs.musicPlaying {
             return false
         }
         if lhs.avatarCenter != rhs.avatarCenter {
@@ -404,6 +410,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     iconLayer.startAnimations(index: index)
                 }
                 iconLayer.glowing = component.hasBackground
+                iconLayer.setMusicPlaying(component.musicPlaying && component.profileV2, index: index)
                 
                 let orbitScaleDistance: CGFloat = component.profileV2 ? 176.0 : 144.0
                 let itemDistanceFraction = max(0.0, min(0.5, (iconPosition.distance - component.avatarSize.width / 2.0) / orbitScaleDistance))
@@ -697,6 +704,36 @@ private class GiftIconLayer: SimpleLayer {
         self.animationLayer.position = CGPoint(x: self.bounds.width / 2.0, y: self.bounds.height / 2.0)
     }
     
+    func setMusicPlaying(_ isPlaying: Bool, index: Int) {
+        if isPlaying {
+            guard self.animation(forKey: "profileV2.musicDance") == nil else {
+                return
+            }
+            let dance = CAKeyframeAnimation(keyPath: "transform.translation.y")
+            dance.values = [0.0, -4.0, 1.0, 3.0, 0.0] as [NSNumber]
+            dance.keyTimes = [0.0, 0.18, 0.5, 0.78, 1.0] as [NSNumber]
+            dance.duration = 0.62
+            dance.repeatCount = .infinity
+            dance.isAdditive = true
+            dance.calculationMode = .cubic
+            dance.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            dance.beginTime = self.convertTime(CACurrentMediaTime(), from: nil) + Double(index) * 0.035
+            self.add(dance, forKey: "profileV2.musicDance")
+
+            let sparkle = CAKeyframeAnimation(keyPath: "opacity")
+            sparkle.values = [0.62, 1.0, 0.68, 0.92, 0.62] as [NSNumber]
+            sparkle.keyTimes = [0.0, 0.18, 0.5, 0.78, 1.0] as [NSNumber]
+            sparkle.duration = 0.62
+            sparkle.repeatCount = .infinity
+            sparkle.calculationMode = .cubic
+            sparkle.beginTime = self.shadowLayer.convertTime(CACurrentMediaTime(), from: nil) + Double(index) * 0.035
+            self.shadowLayer.add(sparkle, forKey: "profileV2.musicSparkle")
+        } else {
+            self.removeAnimation(forKey: "profileV2.musicDance")
+            self.shadowLayer.removeAnimation(forKey: "profileV2.musicSparkle")
+        }
+    }
+
     func updateRotation(_ angle: CGFloat, transition: ComponentTransition) {
         self.animationLayer.transform = CATransform3DMakeRotation(angle, 0.0, 0.0, 1.0)
     }
